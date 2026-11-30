@@ -1,5 +1,6 @@
 import copy
 import json
+import subprocess
 import unittest
 from decimal import Decimal
 
@@ -83,6 +84,12 @@ class BaselineSelectionTest(unittest.TestCase):
         unverified = shopping_list(self.request, self.rates, self.modules)["scenarios"][0]["options"][0]
         self.assertIsNone(unverified["selection"])
         self.assertIn("verificar aprobación del arquitecto para el commit exacto", unverified["selection_pending"])
+
+        head = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        module.update(commit=head)
+        module["review"]["approved_commit"] = head
+        covered = shopping_list(self.request, self.rates, self.modules)["scenarios"][0]["options"][0]
+        self.assertEqual("approved", covered["selection"]["approval_status"])
 
     def test_tiers_and_duplicate_usage(self):
         rate = self.rates["rates"]["s3-standard-storage"]

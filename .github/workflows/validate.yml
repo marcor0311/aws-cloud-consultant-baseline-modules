@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: baselines-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   catalog:
@@ -45,7 +45,8 @@ jobs:
           fi
           jq -c . <<< "$selection"
           printf 'modules=%s\n' "$(jq -c .modules <<< "$selection")" >> "$GITHUB_OUTPUT"
-          printf 'emulator_cases=%s\n' "$(jq -c .cases <<< "$selection")" >> "$GITHUB_OUTPUT"
+          # Casos sin cobertura en AWS Emulator 1.0.385; motivos en docs/agente/validacion-emulador.md.
+          printf 'emulator_cases=%s\n' "$(jq -c '[.cases[] | select((split("/")[0]) as $m | ["api-gateway", "eks", "sqs"] | index($m) | not)]' <<< "$selection")" >> "$GITHUB_OUTPUT"
 
   terraform:
     name: Terraform (${{ matrix.module }})
@@ -104,6 +105,8 @@ jobs:
           mapfile -t modules < <(jq -r '.[]' <<< "$SELECTED_MODULES")
           scripts/security.sh "${modules[@]}"
 
+
+
   emulator:
     name: AWS Emulator (${{ matrix.case }})
     needs: catalog
@@ -152,8 +155,8 @@ jobs:
           TERRAFORM_RESULT: ${{ needs.terraform.result }}
           SECURITY_RESULT: ${{ needs.security.result }}
           EMULATOR_RESULT: ${{ needs.emulator.result }}
-          SELECTED_MODULES: ${{ needs.catalog.outputs.modules }}
           EMULATOR_CASES: ${{ needs.catalog.outputs.emulator_cases }}
+          SELECTED_MODULES: ${{ needs.catalog.outputs.modules }}
         run: |
           check() {
             local title="$1" result="$2" selected="$3"

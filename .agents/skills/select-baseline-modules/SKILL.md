@@ -11,3 +11,5 @@ description: Consulta y audita el catálogo AWS de este repositorio y presenta m
 4. Devuelve la lista antes de preparar un PR. Para una opción existente, vuelve a generar la lista con `--ref COMMIT` y verifica el `source` Terraform en GitHub MCP. El JSON entrega la selección en el contrato de Arquitectura cuando el candidato está publicado y es verificable. Para producción, verifica por separado aprobación del arquitecto del commit exacto. Si solicita un cambio de catálogo, conserva la selección y el issue de origen como entradas de `$maintain-baseline-module`.
 
 El formato de entrega, los comandos y el ejemplo están en [la guía del agente](../../../docs/agente/README.md).
+
+Respeta los límites de composición declarados en el catálogo. El mapeo directo desde el módulo de línea base SQS a Lambda queda bloqueado con AWS Emulator 1.0.385. El perfil Lambda `sqs-standard` se comprueba con una cola independiente.

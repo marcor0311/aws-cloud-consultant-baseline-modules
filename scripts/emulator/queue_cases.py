@@ -4,6 +4,8 @@ import json
 from time import monotonic, sleep
 from urllib.parse import unquote, urlsplit
 
+from botocore.exceptions import ClientError
+
 
 REGION = "us-east-1"
 ACCOUNT = "000000000000"
@@ -103,13 +105,12 @@ def queue_url(emulator, reported):
     return f"{emulator.endpoint}{parsed.path}"
 
 
-def wait_for_message(sqs, address, *, body, timeout=10):
+def wait_for_message(sqs, address, *, matches, timeout=10):
     deadline = monotonic() + timeout
     while monotonic() < deadline:
         response = sqs.receive_message(QueueUrl=address, WaitTimeSeconds=0, MaxNumberOfMessages=1)
         messages = response.get("Messages", [])
-        if messages:
-            require(messages[0]["Body"] == body, "SQS devolvió un mensaje distinto al enviado.")
+        if messages and matches(messages[0]["Body"]):
             return messages[0]
         sleep(0.2)
     raise RuntimeError("SQS no entregó el mensaje dentro del plazo.")
@@ -134,6 +135,11 @@ def check_sqs(profile, emulator, variables, outputs):
         "La DLQ no restringió la redirección a la cola fuente.",
     )
     for current in (attributes, dlq_attributes):
+        tls = next(item for item in document(current["Policy"])["Statement"] if item["Sid"] == "DenyInsecureTransport")
+        require(tls["Effect"] == "Deny" and tls["Action"] == "sqs:*" and tls["Condition"] == {
+            "Bool": {"aws:SecureTransport": "false"},
+            "Null": {"aws:SourceArn": "true", "aws:SourceAccount": "true"},
+        }, "La cola no conservó la denegación de tráfico sin TLS.")
         if profile == "standard-kms":
             require(current["KmsMasterKeyId"] == variables["kms_key_arn"], "SQS no aplicó la clave KMS a ambas colas.")
         else:
@@ -149,9 +155,52 @@ def check_sqs(profile, emulator, variables, outputs):
         )
     body = "baseline-sqs-emulator"
     sqs.send_message(QueueUrl=source, MessageBody=body)
-    message = wait_for_message(sqs, source, body=body)
+    message = wait_for_message(sqs, source, matches=lambda text: text == body)
     sqs.delete_message(QueueUrl=source, ReceiptHandle=message["ReceiptHandle"])
-    return {"encryption": profile, "message_roundtrip": "enviado, recibido y borrado", "redrive": "políticas fuente y DLQ verificadas"}
+
+    rejected = "baseline-sqs-redrive"
+    sqs.send_message(QueueUrl=source, MessageBody=rejected)
+    for _ in range(int(redrive["maxReceiveCount"])):
+        message = wait_for_message(sqs, source, matches=lambda text: text == rejected)
+        sqs.change_message_visibility(QueueUrl=source, ReceiptHandle=message["ReceiptHandle"], VisibilityTimeout=0)
+    # A receive at the source makes the over-limit message eligible for the DLQ.
+    sqs.receive_message(QueueUrl=source, WaitTimeSeconds=0)
+    message = wait_for_message(sqs, dead_letter, matches=lambda text: text == rejected)
+    sqs.delete_message(QueueUrl=dead_letter, ReceiptHandle=message["ReceiptHandle"])
+    result = {"encryption": profile, "message_roundtrip": "enviado, recibido y borrado", "redrive": "mensaje recibido en la DLQ"}
+    if profile == "standard":
+        check_s3_notification(emulator, sqs, source, variables, outputs["queue_arn"])
+        result["s3_notification"] = "bucket autorizado entregó el evento y otro bucket fue rechazado"
+    return result
+
+
+def check_s3_notification(emulator, sqs, queue, variables, queue_arn):
+    s3 = emulator.client("s3")
+    bucket = variables["source_bucket_arn"].rsplit(":", 1)[1]
+    key = "baseline-sqs-notification.txt"
+    configuration = {"QueueConfigurations": [{"QueueArn": queue_arn, "Events": ["s3:ObjectCreated:Put"]}]}
+    other_bucket = f"{bucket}-other"
+    s3.create_bucket(Bucket=other_bucket)
+    try:
+        s3.put_bucket_notification_configuration(Bucket=other_bucket, NotificationConfiguration=configuration)
+    except ClientError as error:
+        if error.response["Error"]["Code"] != "InvalidArgument":
+            raise
+    else:
+        raise RuntimeError("S3 aceptó la cola como destino de un bucket fuera de la política.")
+
+    s3.create_bucket(Bucket=bucket)
+    s3.put_bucket_notification_configuration(Bucket=bucket, NotificationConfiguration=configuration)
+    s3.put_object(Bucket=bucket, Key=key, Body=b"baseline-sqs")
+
+    def matches_notification(body):
+        return any(
+            row["s3"]["bucket"]["name"] == bucket and row["s3"]["object"]["key"] == key
+            for row in json.loads(body).get("Records", [])
+        )
+
+    message = wait_for_message(sqs, queue, matches=matches_notification)
+    sqs.delete_message(QueueUrl=queue, ReceiptHandle=message["ReceiptHandle"])
 
 
 def check_iam(emulator, variables, outputs):

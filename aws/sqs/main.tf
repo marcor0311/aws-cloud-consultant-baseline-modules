@@ -38,10 +38,21 @@ resource "aws_sqs_queue_redrive_policy" "this" {
 }
 
 locals {
-  tls_condition = {
-    Bool = {
-      "aws:SecureTransport"       = "false"
-      "aws:PrincipalIsAWSService" = "false"
+  queue_arn_parts = split(":", aws_sqs_queue.this.arn)
+  queue_owner_arn = "arn:${local.queue_arn_parts[1]}:iam::${local.queue_arn_parts[4]}:root"
+
+  tls_deny = {
+    Sid       = "DenyInsecureTransport"
+    Effect    = "Deny"
+    Principal = "*"
+    Action    = "sqs:*"
+    Condition = {
+      Bool = { "aws:SecureTransport" = "false" }
+      # AWS supplies these keys for service-principal calls on behalf of a source resource.
+      Null = {
+        "aws:SourceArn"     = "true"
+        "aws:SourceAccount" = "true"
+      }
     }
   }
 }
@@ -51,14 +62,12 @@ resource "aws_sqs_queue_policy" "this" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = concat(
-      [{
-        Sid       = "DenyInsecureTransport"
-        Effect    = "Deny"
-        Principal = "*"
-        Action    = "sqs:*"
-        Resource  = aws_sqs_queue.this.arn
-        Condition = local.tls_condition
-      }],
+      [merge(
+        local.tls_deny,
+        { Resource = aws_sqs_queue.this.arn },
+        # The S3 service principal is governed by the separate publishing grant.
+        var.s3_source == null ? {} : { Principal = { AWS = local.queue_owner_arn } },
+      )],
       var.s3_source == null ? [] : [{
         Sid       = "AllowS3Source"
         Effect    = "Allow"
@@ -77,14 +86,7 @@ resource "aws_sqs_queue_policy" "this" {
 resource "aws_sqs_queue_policy" "dead_letter" {
   queue_url = aws_sqs_queue.dead_letter.url
   policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Sid       = "DenyInsecureTransport"
-      Effect    = "Deny"
-      Principal = "*"
-      Action    = "sqs:*"
-      Resource  = aws_sqs_queue.dead_letter.arn
-      Condition = local.tls_condition
-    }]
+    Version   = "2012-10-17"
+    Statement = [merge(local.tls_deny, { Resource = aws_sqs_queue.dead_letter.arn })]
   })
 }

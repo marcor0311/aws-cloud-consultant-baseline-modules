@@ -12,7 +12,7 @@ consumer:
   required_inputs: [function_name, role_arn, log_group_name, filename, handler, runtime, tags]
   dependencies: [Paquete ZIP, Rol IAM de ejecución, Grupo CloudWatch Logs, Cola regional SQS Standard si se selecciona sqs-standard]
   controls: [Sin permiso público ni URL de función, Grupo externo con retención propia, Reintento parcial para SQS, Validación de visibilidad]
-  limits: [Arquitectura x86_64, Un mapeo SQS Standard opcional, El consumidor define handler y redrive]
+  limits: [Arquitectura x86_64, Un mapeo SQS Standard opcional, El consumidor define handler y redrive, El mapeo desde el módulo de línea base SQS está excluido por incompatibilidad con AWS Emulator 1.0.385]
 profiles:
   - name: zip
     example: examples/zip/
@@ -22,7 +22,7 @@ profiles:
       shared: []
   - name: sqs-standard
     example: examples/sqs-standard/
-    fit: Procesamiento por lotes de una cola SQS Standard con respuesta de fallos parciales.
+    fit: Procesamiento por lotes de una cola SQS Standard compatible externa al módulo de línea base SQS.
     pricing:
       meters: [lambda-requests, lambda-x86-gb-seconds]
       shared: []

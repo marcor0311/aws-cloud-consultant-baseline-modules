@@ -45,8 +45,7 @@ jobs:
           fi
           jq -c . <<< "$selection"
           printf 'modules=%s\n' "$(jq -c .modules <<< "$selection")" >> "$GITHUB_OUTPUT"
-          # Casos sin cobertura en AWS Emulator 1.0.385; motivos en docs/agente/validacion-emulador.md.
-          printf 'emulator_cases=%s\n' "$(jq -c '[.cases[] | select((split("/")[0]) as $m | ["api-gateway", "eks", "sqs"] | index($m) | not)]' <<< "$selection")" >> "$GITHUB_OUTPUT"
+          printf 'emulator_cases=%s\n' "$(jq -c .cases <<< "$selection")" >> "$GITHUB_OUTPUT"
 
   terraform:
     name: Terraform (${{ matrix.module }})
@@ -131,7 +130,7 @@ jobs:
           python3 -m venv .venv
           .venv/bin/python -m pip install -r scripts/requirements-baseline.txt
           docker build --platform linux/amd64 -t baseline-poc-aws-emulator:1.0.385 scripts/emulator
-      - name: Plan, apply, comprobación funcional y destroy
+      - name: Plan, apply, comprobación y destroy
         env:
           EMULATOR_CASE: ${{ matrix.case }}
         run: .venv/bin/python scripts/test_emulator.py --case "$EMULATOR_CASE" --evidence reports/emulator.json

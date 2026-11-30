@@ -1,11 +1,13 @@
 # Baseline de Lambda
 
-Crea una función Lambda x86_64 a partir de un ZIP local y conecta, si se configura, una cola SQS Standard. El perfil `sqs-standard` ejecuta la función que procesa los eventos de objetos del PoC. El consumidor proporciona el paquete, el rol y el grupo de logs.
+Crea una función Lambda x86_64 a partir de un ZIP local y conecta, si se configura, una cola SQS Standard compatible. El consumidor proporciona el paquete, el rol y el grupo de logs.
 
 | Perfil | Comportamiento | Ejemplo |
 | --- | --- | --- |
 | `zip` | Función con invocación autorizada por IAM | [ZIP](examples/zip/) |
 | `sqs-standard` | Función con un mapeo SQS y respuesta de fallos parciales | [SQS Standard](examples/sqs-standard/) |
+
+El perfil `sqs-standard` se valida con una cola de prueba independiente. El mapeo directo desde los perfiles del módulo de línea base SQS queda excluido del catálogo porque AWS Emulator 1.0.385 lo rechaza con la política TLS activa.
 
 ## Contrato
 

@@ -24,7 +24,7 @@ from emulator.api_eks_cases import (
     LIMITATIONS, PROVISIONING_PROFILES, check_api_gateway, check_eks, check_iam_http, prepare_destroy_eks, prepare_provisioning,
 )
 from emulator.cases import (
-    PROFILES, check_functional, check_poc, prepare_destroy_dynamodb, prepare_profile, remove_fixture_objects, zip_handler,
+    PROFILES, check_functional, prepare_destroy_dynamodb, prepare_profile, remove_fixture_objects,
 )
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -162,11 +162,7 @@ def stage_case(root, case, tree, emulator):
     shutil.copytree(root / "aws", tree / "aws", ignore=COPY_IGNORE)
     if (root / "examples").is_dir():
         shutil.copytree(root / "examples", tree / "examples", ignore=COPY_IGNORE)
-    if case == "poc":
-        target = tree / "examples/poc-emulator"
-        zip_handler(target / "fixture.py", target / "fixture.zip")
-        variables = dict(endpoint=emulator.endpoint, account=ACCOUNT, prefix="baseline-poc")
-    elif case in PROFILES or case in PROVISIONING_PROFILES:
+    if case in PROFILES or case in PROVISIONING_PROFILES:
         module, profile = case.split("/")
         target = tree / "aws" / module / "examples" / profile
         if case in PROVISIONING_PROFILES:
@@ -273,11 +269,9 @@ def execute(root, case):
                 result = check_state(terraform)
                 check = check_api_gateway if module == "api-gateway" else check_eks
                 return {**result, **check(profile, emulator, variables)}
-            if case not in PROFILES and case != "poc":
+            if case not in PROFILES:
                 return check_state(terraform)
             outputs = {key: item["value"] for key, item in json.loads(terraform("output", "-json")).items()}
-            if case == "poc":
-                return check_poc(emulator, outputs["fixture"])
             return check_functional(*case.split("/"), emulator=emulator, variables=variables, outputs=outputs)
 
         try:
@@ -299,10 +293,12 @@ def execute(root, case):
             pass
         finally:
             if apply_started:
-                if case == "poc" or case.startswith("s3/"):
-                    bucket = f"{variables['prefix']}-objects" if case == "poc" else variables["bucket_name"]
+                if case.startswith("s3/"):
                     try:
-                        record_phase(report, "empty_fixture_bucket", lambda: remove_fixture_objects(emulator, bucket))
+                        record_phase(
+                            report, "empty_fixture_bucket",
+                            lambda: remove_fixture_objects(emulator, variables["bucket_name"]),
+                        )
                     except Exception:
                         pass
                 if case.startswith("dynamodb/"):
@@ -334,20 +330,22 @@ def execute(root, case):
     if case == "api-gateway/iam":
         report["steps"].setdefault("http_invocation", {"status": "not_run"})
     report["status"] = "passed" if all(step["status"] == "passed" for step in report["steps"].values()) else "failed"
-    if case not in PROFILES and not provisioning and case != "poc":
+    if case not in PROFILES and not provisioning:
         report["limitations"].append("Este ejemplo comprueba lectura y convergencia de los recursos. Sus operaciones de datos requieren un adaptador funcional.")
     return report
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--case", required=True, help="módulo/perfil o poc")
+    parser.add_argument("--case", required=True, help="módulo/perfil o example:examples/<nombre>")
     parser.add_argument("--evidence", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT, help="checkout con los módulos del caso")
     args = parser.parse_args()
-    case = "poc" if args.case == "example:examples/poc-emulator" else args.case
-    if case != "poc" and not (MODULE_PROFILE.fullmatch(case) or CONSUMER_EXAMPLE.fullmatch(case)):
-        parser.error(f"El caso debe ser módulo/perfil, example:examples/<nombre> o poc: {case}")
+    case = args.case
+    if case in {"poc", "example:examples/poc-emulator"}:
+        parser.error("El PoC SQS → Lambda está retirado por incompatibilidad con AWS Emulator 1.0.385.")
+    if not (MODULE_PROFILE.fullmatch(case) or CONSUMER_EXAMPLE.fullmatch(case)):
+        parser.error(f"El caso debe ser módulo/perfil o example:examples/<nombre>: {case}")
     evidence = execute(args.root.resolve(), case)
     document = json.dumps(evidence, ensure_ascii=False, indent=2) + "\n"
     if args.evidence:

@@ -2,7 +2,7 @@
 import json
 from pathlib import Path
 from time import monotonic, sleep, time
-from urllib.parse import unquote_plus, urlsplit
+from urllib.parse import urlsplit
 from zipfile import ZipFile
 
 from botocore.exceptions import ClientError
@@ -226,54 +226,6 @@ def check_functional(module, profile, emulator, variables, outputs):
     if module == "s3":
         return check_s3(emulator, variables)
     return check_dynamodb(emulator, variables)
-
-
-def check_poc(emulator, outputs):
-    s3 = emulator.client("s3")
-    dynamodb = emulator.client("dynamodb")
-    logs = emulator.client("logs")
-    sqs = emulator.client("sqs")
-    iam = emulator.client("iam")
-    bucket = outputs["bucket"]
-    log_group = outputs["log_group"]
-    table = outputs["table"]
-    dlq = queue_url(emulator, outputs["dlq_url"])
-    role = outputs["role"]
-
-    trust = iam.get_role(RoleName=role)["Role"]["AssumeRolePolicyDocument"]
-    require(trust["Statement"][0]["Principal"] == {"Service": "lambda.amazonaws.com"}, "Confianza IAM inesperada.")
-    permissions = iam.get_role_policy(RoleName=role, PolicyName="lambda-execution")["PolicyDocument"]
-    require({"ConsumeQueue", "WriteLogs", "WriteItems"} <= {item["Sid"] for item in permissions["Statement"]}, "Política de ejecución IAM incompleta.")
-
-    success = "ready/object with space.txt"
-    failure = "fail/rejected.txt"
-    s3.put_object(Bucket=bucket, Key=success, Body=b"baseline-success")
-
-    def stored():
-        response = dynamodb.get_item(TableName=table, Key={"pk": {"S": success}}, ConsistentRead=True)
-        return response.get("Item", {}).get("pk", {}).get("S") == success
-
-    wait_for("el registro de S3 en DynamoDB por SQS → Lambda", stored)
-    s3.put_object(Bucket=bucket, Key=failure, Body=b"baseline-failure")
-
-    def matched_logs():
-        messages = {item["message"].strip() for item in logs.filter_log_events(logGroupName=log_group)["events"]}
-        return {f"fixture-stored {success}", f"fixture-rejected {failure}"} <= messages
-
-    def dead_letter():
-        messages = sqs.receive_message(QueueUrl=dlq, MaxNumberOfMessages=10, WaitTimeSeconds=0).get("Messages", [])
-        for message in messages:
-            keys = {unquote_plus(item["s3"]["object"]["key"]) for item in json.loads(message["Body"]).get("Records", [])}
-            if failure in keys:
-                sqs.delete_message(QueueUrl=dlq, ReceiptHandle=message["ReceiptHandle"])
-                return True
-        return False
-
-    wait_for("los logs de la invocación exitosa y del fallo", matched_logs)
-    wait_for("el mensaje rechazado en la DLQ", dead_letter, timeout=180)
-    failed_item = dynamodb.get_item(TableName=table, Key={"pk": {"S": failure}}, ConsistentRead=True)
-    require("Item" not in failed_item, "DynamoDB contiene el objeto que la función rechazó.")
-    return {"s3_sqs_lambda_dynamodb": "passed", "cloudwatch_logs": "passed", "dead_letter_queue": "passed", "iam_provisioning": "passed"}
 
 
 def remove_fixture_objects(emulator, bucket):

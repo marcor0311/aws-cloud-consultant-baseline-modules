@@ -51,13 +51,11 @@ La política anterior de SQS devolvía `403 AccessDenied` por HTTPS tanto en 1.0
 
 Adjunta al PR la evidencia JSON de cada caso, con la versión del emulador y sus `limitations`. El emulador usa una sola cuenta y región en memoria; los resultados de IAM y KMS no demuestran la aplicación de políticas en AWS.
 
-Para validar el PoC, coloca S3, DynamoDB, KMS, SQS, Lambda, CloudWatch Logs e IAM en el mismo árbol, cada uno en su revisión candidata. La composición es una prueba temporal en `examples/poc-emulator`. [Diagrama AWS](../../diagrams/baseline-poc-eventos.yaml)
+## Composición SQS → Lambda retirada
 
-En 1.0.385, el `apply` del PoC agotó el límite de 240 segundos y `destroy` eliminó los 20 recursos creados. Una prueba aislada reprodujo el bloqueo en `CreateEventSourceMapping`: `InvalidParameterValueException: The function execution role does not have permissions to call ReceiveMessage on SQS`. Con los mismos permisos IAM, una cola desechable de control sin política de recurso llegó a `Enabled`. Los reportes `poc-emulator.json` y `poc-mapping-diagnostic.json` se guardaron en `reports/emulator/sqs-tls/`.
+El PoC integrado salió del catálogo ejecutable. El runner rechaza su identificador antes de iniciar Docker y la selección de CI rechaza las referencias directas de un mapeo Lambda a una cola del módulo de línea base SQS en los ejemplos Terraform. Los perfiles de SQS y el perfil Lambda `sqs-standard` con cola de prueba independiente siguen en la matriz. [Diagrama histórico del PoC](../../diagrams/baseline-poc-eventos.yaml)
 
-```sh
-.venv/bin/python scripts/test_emulator.py --case poc --evidence reports/poc-emulator.json
-```
+El `apply` histórico del PoC agotó 240 segundos y `destroy` eliminó sus 20 recursos. La reproducción aislada recibió `InvalidParameterValueException: The function execution role does not have permissions to call ReceiveMessage on SQS` en `CreateEventSourceMapping`. Una cola de control con los mismos permisos IAM llegó a `Enabled`. Los reportes `poc-emulator.json` y `poc-mapping-diagnostic.json` quedan en `reports/emulator/sqs-tls/`.
 
 En un PR, el selector compara HEAD con su ancestro común con la rama base. Selecciona los perfiles nuevos o afectados y los ejemplos que referencien directamente el módulo. Un retiro con referencias activas falla en la selección. Las referencias Git a un SHA previo siguen fijadas a ese catálogo histórico. Un cambio compartido de validación incluye S3 y DynamoDB como muestra. Una ejecución manual del workflow selecciona el catálogo completo. El check **Validación de baselines** conserva el resultado de cada etapa.
 

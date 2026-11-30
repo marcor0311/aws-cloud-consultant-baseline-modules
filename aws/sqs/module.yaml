@@ -12,7 +12,7 @@ consumer:
   required_inputs: [name]
   dependencies: [Bucket S3 regional si se reciben notificaciones, Clave KMS regional para el perfil standard-kms]
   controls: [Cifrado en reposo, TLS para clientes, Política de DLQ limitada a la cola de origen, Publisher S3 limitado a bucket y cuenta]
-  limits: [Sin FIFO, Entrega al menos una vez, Sin creación del productor o consumidor]
+  limits: [Sin FIFO, Entrega al menos una vez, Sin creación del productor o consumidor, El mapeo directo a Lambda está excluido por incompatibilidad con AWS Emulator 1.0.385]
 profiles:
   - name: standard
     example: examples/standard/

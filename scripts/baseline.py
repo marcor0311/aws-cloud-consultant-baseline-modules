@@ -102,6 +102,22 @@ def catalog(ref=None):
     return modules
 
 
+def approval_covers(module, module_id):
+    """True when the module's files at its commit match the commit the architect approved."""
+    approved_commit, commit = module["review"]["approved_commit"], module["commit"]
+    if not approved_commit or not commit:
+        return False
+    directory = f"aws/{module_id}"
+    try:
+        changed = subprocess.check_output(
+            ["git", "diff", "--name-only", approved_commit, commit, "--", directory],
+            cwd=ROOT, text=True, stderr=subprocess.DEVNULL,
+        )
+    except subprocess.CalledProcessError:
+        return False
+    return all(path == f"{directory}/audit-record.yaml" for path in changed.splitlines() if path)
+
+
 def amount(value):
     number = Decimal(str(value))
     if not number.is_finite() or number < 0:
@@ -224,10 +240,11 @@ def shopping_list(request, quotes, modules):
                 pending.append("referencia por publicar o verificar con origin")
             if module["missing_files"]:
                 pending.append("faltan archivos de evidencia o contrato")
-            # An audit declaration is not GitHub evidence for this exact revision.
-            if module["review"]["production"] == "approved":
+            # An audit declaration counts only if the module code is unchanged since the approved commit.
+            approved = module["review"]["production"] == "approved"
+            if approved and not approval_covers(module, module_id):
                 pending.append("verificar aprobación del arquitecto para el commit exacto")
-            elif module["review"]["production"] != "pending":
+            elif not approved and module["review"]["production"] != "pending":
                 pending.append("revisar el estado de producción del módulo")
             if not pending:
                 selection = {
@@ -235,7 +252,7 @@ def shopping_list(request, quotes, modules):
                     "repository": REPOSITORY,
                     "commit": module["commit"],
                     "candidate_version": module["candidate_version"],
-                    "approval_status": "draft",
+                    "approval_status": "approved" if approved else "draft",
                     "profile": profile_name,
                     "configuration": configuration,
                 }

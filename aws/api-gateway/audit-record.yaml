@@ -1,7 +1,8 @@
 schema_version: 1
 module_id: api-gateway
 implementation_review: pending
-production_approval: pending
+production_approval: approved
+approved_commit: d6995fbf2848f5ac44f8596d7111e232841c8592
 aws_integration_validation: not_run
 last_local_validation:
   date: '2026-11-03'

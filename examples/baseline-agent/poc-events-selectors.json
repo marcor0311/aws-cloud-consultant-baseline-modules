@@ -1,0 +1,62 @@
+{
+  "region": "us-east-1",
+  "currency": "USD",
+  "rates": {
+    "s3-standard-storage": {
+      "service": "AmazonS3",
+      "sku": "WP9ANXZGBYYSGJEA"
+    },
+    "s3-write": {
+      "service": "AmazonS3",
+      "sku": "E9YHNFENF4XQBZR6"
+    },
+    "s3-read": {
+      "service": "AmazonS3",
+      "sku": "ZWQ6Q48CRJXX4FXE"
+    },
+    "ddb-storage": {
+      "service": "AmazonDynamoDB",
+      "sku": "F3E2EDSYC6ZNW7XP"
+    },
+    "ddb-pitr": {
+      "service": "AmazonDynamoDB",
+      "sku": "TFXQN9PEG62G7A67"
+    },
+    "ddb-read": {
+      "service": "AmazonDynamoDB",
+      "sku": "4W4ZMC46EHE8XTTZ"
+    },
+    "ddb-write": {
+      "service": "AmazonDynamoDB",
+      "sku": "FGXVD96DKJMUASY3"
+    },
+    "kms-keys": {
+      "service": "awskms",
+      "sku": "U553K98XGDXCYHWS"
+    },
+    "kms-requests": {
+      "service": "awskms",
+      "sku": "MFEBZPX8NHM5FY7Z"
+    },
+    "lambda-requests": {
+      "service": "AWSLambda",
+      "sku": "GU2ZS9HVP6QTQ7KE"
+    },
+    "lambda-x86-gb-seconds": {
+      "service": "AWSLambda",
+      "sku": "TG3M4CAGBA3NYQBH"
+    },
+    "logs-ingest": {
+      "service": "AmazonCloudWatch",
+      "sku": "S8QGXX5R2BKKMDSJ"
+    },
+    "logs-storage": {
+      "service": "AmazonCloudWatch",
+      "sku": "6K9ADYQAHV5KX9KZ"
+    },
+    "sqs-standard-requests": {
+      "service": "AWSQueueService",
+      "sku": "8RN6B8U4MERHRXP3"
+    }
+  }
+}

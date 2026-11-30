@@ -1,0 +1,28 @@
+{
+  "source_issue": "https://github.com/marcor0311/aws-cloud-consultant-agent/issues/19",
+  "region": "us-east-1",
+  "currency": "USD",
+  "assumptions": [
+    "100000 objetos nuevos y 10 GB de objetos S3 almacenados al mes, con 1000 lecturas para comprobaciones.",
+    "400000 solicitudes facturables SQS, que incluyen sondeo, acuses, reintentos y el uso de la DLQ.",
+    "100000 invocaciones Lambda x86 a 256 MiB durante 200 ms y 1 GB de logs ingerido, con 0.25 GB-mes almacenados.",
+    "100000 unidades de escritura, 1000 unidades de lectura y 1 GB de datos DynamoDB con PITR.",
+    "Una clave KMS compartida, 20000 solicitudes KMS al mes y sin salida a Internet."
+  ],
+  "exclusions": ["Impuestos, descuentos, créditos y franquicias de cuenta."],
+  "scenarios": [
+    {
+      "name": "PoC por eventos",
+      "modules": [
+        {"module": "s3", "profile": "default", "usage": {"s3-standard-storage": 10, "s3-write": 100000, "s3-read": 1000}},
+        {"module": "dynamodb", "profile": "on-demand", "usage": {"ddb-storage": 1, "ddb-pitr": 1, "ddb-read": 1000, "ddb-write": 100000}},
+        {"module": "kms", "profile": "iam-delegated", "usage": {}},
+        {"module": "sqs", "profile": "standard", "usage": {"sqs-standard-requests": 400000}},
+        {"module": "lambda", "profile": "sqs-standard", "usage": {"lambda-requests": 100000, "lambda-x86-gb-seconds": 5000}},
+        {"module": "cloudwatch-logs", "profile": "service-managed", "usage": {"logs-ingest": 1, "logs-storage": 0.25}},
+        {"module": "iam", "profile": "queue-worker", "usage": {}}
+      ],
+      "shared_usage": {"kms-keys": 1, "kms-requests": 20000, "internet-egress": 0}
+    }
+  ]
+}

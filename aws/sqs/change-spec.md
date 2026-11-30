@@ -12,3 +12,9 @@
 | Evidencia | [Registro de auditoría](audit-record.yaml). El [PR #47](https://github.com/marcor0311/aws-cloud-consultant-agent/pull/47) contiene el diseño de validación local del proyecto consumidor. |
 
 AWS Price List Bulk publicó el 25 de noviembre de 2026 el SKU `8RN6B8U4MERHRXP3` a USD 0,40 por millón de solicitudes en su primer tramo. Usa solicitudes facturables, que pueden diferir del número de mensajes. La clave y sus solicitudes se contabilizan una sola vez entre consumidores. [Tarifas de SQS](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AWSQueueService/20261125150123/us-east-1/index.json) · [Tarifas KMS](https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/awskms/20261125150214/us-east-1/index.json)
+
+## Actualización de la política TLS
+
+Los perfiles `standard` y `standard-kms` requieren compatibilidad con AWS Emulator 1.0.385. La denegación de tráfico sin TLS usa la ausencia del contexto de origen que AWS agrega a las llamadas de servicio. En la cola con productor S3, la denegación cubre a la cuenta propietaria y la autorización a S3 se limita a `sqs:SendMessage` desde el bucket y la cuenta especificados.
+
+El cambio actualiza las políticas de las dos colas en el estado consumidor. Conserva las direcciones Terraform, entradas, salidas, dimensiones de costo y configuración de cifrado. Ambos perfiles pasaron la validación funcional. La composición del PoC quedó bloqueada en el mapeo de Lambda en AWS Emulator 1.0.385. [Evidencia y alcance](../../docs/agente/validacion-emulador.md)

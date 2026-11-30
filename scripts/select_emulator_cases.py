@@ -20,6 +20,11 @@ SHARED = {
     "scripts/requirements-baseline.txt",
 }
 REPRESENTATIVE = {"s3/default", "dynamodb/on-demand"}
+PROFILE_FIXTURES = {
+    "scripts/emulator/api_eks_cases.py": {
+        "api-gateway/iam", "api-gateway/jwt", "eks/standard", "eks/scaled",
+    },
+}
 REPO_SOURCE = re.compile(
     r"^git::(?:https://github\.com/|ssh://git@github\.com/|git@github\.com:)"
     r"marcor0311/aws-cloud-consultant-baseline-modules(?:\.git)?//aws/([^/?]+)(?:[/?.].*)?$"
@@ -95,6 +100,9 @@ def select(root, changes, full=False):
     changed_example_paths = set()
     shared = False
     for _, path in changes:
+        if path in PROFILE_FIXTURES:
+            selected_examples.update(PROFILE_FIXTURES[path])
+            continue
         parts = Path(path).parts
         shared |= path in SHARED or path.startswith("scripts/emulator/")
         if len(parts) < 3:

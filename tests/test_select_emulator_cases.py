@@ -87,6 +87,15 @@ class EmulatorCaseSelectionTest(unittest.TestCase):
         self.write("scripts/validate.sh")
         self.assertEqual(self.selected()["cases"], ["dynamodb/on-demand", "s3/default"])
 
+    def test_profile_fixture_selects_only_its_existing_catalog_examples(self):
+        self.add_module("api-gateway", "iam")
+        self.add_module("eks", "scaled")
+        self.base = self.commit()
+        self.write("scripts/emulator/api_eks_cases.py")
+        result = self.selected()
+        self.assertEqual(result["cases"], ["api-gateway/iam", "eks/scaled"])
+        self.assertEqual(result["modules"], ["api-gateway", "eks"])
+
     def test_manual_inventory_tests_all_profiles(self):
         self.assertEqual(
             selector.select(self.root, [], full=True)["cases"],

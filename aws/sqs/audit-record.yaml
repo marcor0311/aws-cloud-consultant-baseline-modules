@@ -6,7 +6,7 @@ approved_commit: d6995fbf2848f5ac44f8596d7111e232841c8592
 aws_integration_validation: not_run
 implementation_agent: implementation_a
 last_local_validation:
-  date: '2026-11-27'
+  date: '2026-11-30'
   terraform: 1.14.8
   aws_provider: 6.71.0
   format: passed
@@ -21,8 +21,11 @@ validation_evidence:
   ci_workflow: ../../.github/workflows/validate.yml
   emulator:
     version: 1.0.385
-    status: pending
-    scope: Validación funcional local de ambos perfiles por el agente de validación.
+    status: passed
+    scope: Plan, apply, envío, recepción, borrado, entrega a la DLQ y destroy de ambos perfiles. Notificación S3 autorizada y rechazo de un segundo bucket en standard.
+    reports:
+      standard: ../../reports/emulator/sqs-tls/standard.json
+      standard-kms: ../../reports/emulator/sqs-tls/standard-kms.json
 integration_evidence:
   github: GitHub CLI leyó el issue 19 y el PR 47. GitHub MCP deshabilitado y sin conector en la sesión.
   terraform_mcp: Documentación de recursos del proveedor AWS 6.71.0 contrastada con el esquema local.

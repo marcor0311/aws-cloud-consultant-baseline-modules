@@ -20,6 +20,9 @@ from uuid import uuid4
 import boto3
 from botocore.config import Config
 
+from emulator.api_eks_cases import (
+    LIMITATIONS, PROVISIONING_PROFILES, check_api_gateway, check_eks, check_iam_http, prepare_destroy_eks, prepare_provisioning,
+)
 from emulator.cases import (
     PROFILES, check_functional, check_poc, prepare_destroy_dynamodb, prepare_profile, remove_fixture_objects, zip_handler,
 )
@@ -163,10 +166,13 @@ def stage_case(root, case, tree, emulator):
         target = tree / "examples/poc-emulator"
         zip_handler(target / "fixture.py", target / "fixture.zip")
         variables = dict(endpoint=emulator.endpoint, account=ACCOUNT, prefix="baseline-poc")
-    elif case in PROFILES:
+    elif case in PROFILES or case in PROVISIONING_PROFILES:
         module, profile = case.split("/")
         target = tree / "aws" / module / "examples" / profile
-        variables = prepare_profile(module, profile, target, emulator)
+        if case in PROVISIONING_PROFILES:
+            variables = prepare_provisioning(module, target, emulator)
+        else:
+            variables = prepare_profile(module, profile, target, emulator)
     else:
         if case.startswith("example:"):
             target = tree / case.removeprefix("example:")
@@ -185,7 +191,8 @@ def stage_case(root, case, tree, emulator):
     provider = {
         "region": REGION, "s3_use_path_style": True, "skip_credentials_validation": True,
         "skip_metadata_api_check": True, "skip_region_validation": True,
-        "skip_requesting_account_id": True,
+        # API Gateway derives the Lambda permission's source ARN from the caller account.
+        "skip_requesting_account_id": not case.startswith("api-gateway/"),
         "endpoints": [{service: emulator.endpoint for service in SERVICES}],
     }
     (target / "emulator_override.tf.json").write_text(json.dumps({"provider": {"aws": provider}}))
@@ -217,7 +224,7 @@ def check_state(terraform):
 
 def terraform_summary(terraform, *args):
     output = terraform(*args)
-    for line in output.splitlines():
+    for line in reversed(output.splitlines()):
         if line.startswith(("Plan:", "Apply complete!", "Destroy complete!", "Terraform has been successfully initialized!")):
             return line
     return output[-1500:]
@@ -237,6 +244,9 @@ def record_phase(report, name, operation):
 
 
 def execute(root, case):
+    module, _, profile = case.partition("/")
+    provisioning = case in PROVISIONING_PROFILES
+    verification_step = "provisioning" if provisioning else "functional"
     report = {
         "case": case, "date": datetime.now(timezone.utc).isoformat(), "aws_emulator": VERSION, "steps": {},
         "limitations": [
@@ -245,6 +255,8 @@ def execute(root, case):
             "KMS programa la eliminación de claves; la terminación del contenedor elimina el estado restante.",
         ],
     }
+    if provisioning and case != "api-gateway/iam":
+        report["limitations"].append(LIMITATIONS[module])
     work = None
     variables = {}
     apply_started = False
@@ -257,6 +269,10 @@ def execute(root, case):
             return run(["terraform", *args], work or directory, env)
 
         def verify():
+            if provisioning:
+                result = check_state(terraform)
+                check = check_api_gateway if module == "api-gateway" else check_eks
+                return {**result, **check(profile, emulator, variables)}
             if case not in PROFILES and case != "poc":
                 return check_state(terraform)
             outputs = {key: item["value"] for key, item in json.loads(terraform("output", "-json")).items()}
@@ -276,7 +292,9 @@ def execute(root, case):
             record_phase(report, "plan", lambda: terraform_summary(terraform, "plan", "-no-color", "-out=integration.tfplan"))
             apply_started = True
             record_phase(report, "apply", lambda: terraform_summary(terraform, "apply", "-no-color", "integration.tfplan"))
-            record_phase(report, "functional", verify)
+            verified = record_phase(report, verification_step, verify)
+            if case == "api-gateway/iam":
+                record_phase(report, "http_invocation", lambda: check_iam_http(emulator, verified["api_id"]))
         except Exception:
             pass
         finally:
@@ -295,6 +313,14 @@ def execute(root, case):
                         )
                     except Exception:
                         pass
+                if provisioning and module == "eks":
+                    try:
+                        record_phase(
+                            report, "disable_fixture_deletion_protection",
+                            lambda: prepare_destroy_eks(emulator, variables["name"]),
+                        )
+                    except Exception:
+                        pass
                 try:
                     record_phase(report, "destroy", lambda: terraform_summary(terraform, "destroy", "-auto-approve", "-no-color"))
                 except Exception:
@@ -303,10 +329,12 @@ def execute(root, case):
                 record_phase(report, "cleanup", emulator.stop)
             except Exception:
                 pass
-    for name in ("emulator_version", "health", "terraform_version", "prepare", "init", "plan", "apply", "functional", "destroy", "cleanup"):
+    for name in ("emulator_version", "health", "terraform_version", "prepare", "init", "plan", "apply", verification_step, "destroy", "cleanup"):
         report["steps"].setdefault(name, {"status": "not_run"})
+    if case == "api-gateway/iam":
+        report["steps"].setdefault("http_invocation", {"status": "not_run"})
     report["status"] = "passed" if all(step["status"] == "passed" for step in report["steps"].values()) else "failed"
-    if case not in PROFILES and case != "poc":
+    if case not in PROFILES and not provisioning and case != "poc":
         report["limitations"].append("Este ejemplo comprueba lectura y convergencia de los recursos. Sus operaciones de datos requieren un adaptador funcional.")
     return report
 

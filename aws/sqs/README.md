@@ -22,4 +22,6 @@ Para conectar S3, crea la notificación en el proyecto consumidor, con bucket y 
 
 SQS Standard entrega al menos una vez y el orden puede variar. Haz idempotente el consumidor y configura la visibilidad para su tiempo de ejecución. Para Lambda, AWS recomienda al menos seis veces el timeout de la función más su ventana de agrupación. Las notificaciones directas de S3 admiten colas Standard. El borrado o reemplazo de una cola elimina los mensajes pendientes de esa cola, por lo que una migración debe drenarla primero.
 
+La denegación TLS se aplica cuando la solicitud llega sin TLS y AWS no proporciona `aws:SourceArn` ni `aws:SourceAccount`. Con un productor S3 configurado, la cola principal exige TLS a los clientes de su cuenta propietaria. La entrega de S3 usa un permiso de publicación con el ARN y la cuenta del bucket. [Claves de contexto de AWS IAM](https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_condition-keys.html#condition-keys-sourcearn)
+
 [Especificación del cambio](change-spec.md)

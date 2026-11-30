@@ -50,10 +50,18 @@ run "standard_defaults" {
   assert {
     condition = (
       length(jsondecode(aws_sqs_queue_policy.this.policy).Statement) == 1 &&
-      jsondecode(aws_sqs_queue_policy.this.policy).Statement[0].Condition.Bool["aws:SecureTransport"] == "false" &&
-      jsondecode(aws_sqs_queue_policy.dead_letter.policy).Statement[0].Effect == "Deny"
+      alltrue([
+        for policy in [aws_sqs_queue_policy.this.policy, aws_sqs_queue_policy.dead_letter.policy] :
+        jsondecode(policy).Statement[0].Effect == "Deny" &&
+        jsondecode(policy).Statement[0].Action == "sqs:*" &&
+        jsondecode(policy).Statement[0].Principal == "*" &&
+        jsondecode(policy).Statement[0].Condition == jsondecode(jsonencode({
+          Bool = { "aws:SecureTransport" = "false" }
+          Null = { "aws:SourceArn" = "true", "aws:SourceAccount" = "true" }
+        }))
+      ])
     )
-    error_message = "Ambas colas bloquean tráfico sin TLS y los servicios requieren una autorización explícita."
+    error_message = "Ambas colas deniegan el tráfico sin TLS cuando no tiene contexto de un recurso AWS de origen."
   }
 }
 
@@ -69,13 +77,14 @@ run "standard_with_s3" {
 
   assert {
     condition = (
+      jsondecode(aws_sqs_queue_policy.this.policy).Statement[0].Principal.AWS == "arn:aws:iam::123456789012:root" &&
       jsondecode(aws_sqs_queue_policy.this.policy).Statement[1].Principal.Service == "s3.amazonaws.com" &&
       jsondecode(aws_sqs_queue_policy.this.policy).Statement[1].Action == "sqs:SendMessage" &&
       jsondecode(aws_sqs_queue_policy.this.policy).Statement[1].Condition.ArnEquals["aws:SourceArn"] == var.s3_source.bucket_arn &&
       jsondecode(aws_sqs_queue_policy.this.policy).Statement[1].Condition.StringEquals["aws:SourceAccount"] == var.s3_source.account_id &&
       length(jsondecode(aws_sqs_queue_policy.dead_letter.policy).Statement) == 1
     )
-    error_message = "El bucket y su cuenta exactos se autorizan como productores de la cola principal."
+    error_message = "La cola exige TLS a su cuenta propietaria y autoriza la publicación del bucket y la cuenta indicados."
   }
 }
 

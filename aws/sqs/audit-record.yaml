@@ -2,7 +2,7 @@ schema_version: 1
 module_id: sqs
 implementation_review: pending
 production_approval: approved
-approved_commit: d6995fbf2848f5ac44f8596d7111e232841c8592
+approved_commit: eb5613c604ac7ff7de47a23abf8431f338f63cd8
 aws_integration_validation: not_run
 implementation_agent: implementation_a
 last_local_validation:

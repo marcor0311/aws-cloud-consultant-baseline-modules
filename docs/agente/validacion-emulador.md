@@ -35,6 +35,14 @@ docker build --platform linux/amd64 -t baseline-poc-aws-emulator:1.0.385 scripts
 
 AWS Emulator 1.0.385 responde a las APIs de los veinte servicios del catálogo (verificado el 28 de noviembre de 2026); las exclusiones son de casos concretos, no de servicios. La CI excluye API Gateway, EKS y SQS del job del emulador y el check **Validación de baselines** los reporta como "no aplica". Para incorporarlos se necesita un adaptador funcional o fixtures de red emulados.
 
-En un PR, `scripts/select_emulator_cases.py` compara HEAD con la rama base y selecciona los perfiles afectados. Un cambio compartido de validación incluye S3 y DynamoDB como muestra, y la ejecución manual del workflow valida todo el catálogo emulable.
-
 Adjunta al PR la evidencia JSON de cada caso, con la versión del emulador y sus `limitations`. El emulador usa una sola cuenta y región en memoria; los resultados de IAM y KMS no demuestran la aplicación de políticas en AWS.
+
+Para validar el PoC, coloca S3, DynamoDB, KMS, SQS, Lambda, CloudWatch Logs e IAM en el mismo árbol, cada uno en su revisión candidata. La composición es una prueba temporal en `examples/poc-emulator`. [Diagrama AWS](../../diagrams/baseline-poc-eventos.yaml)
+
+```sh
+.venv/bin/python scripts/test_emulator.py --case poc --evidence reports/poc-emulator.json
+```
+
+En un PR, el selector compara HEAD con su ancestro común con la rama base. Selecciona los perfiles nuevos o afectados y los ejemplos que referencien directamente el módulo. Un retiro con referencias activas falla en la selección. Las referencias Git a un SHA previo siguen fijadas a ese catálogo histórico. Un cambio compartido de validación incluye S3 y DynamoDB como muestra. Una ejecución manual del workflow selecciona el catálogo completo. El check **Validación de baselines** conserva el resultado de cada etapa, incluidos los casos donde el emulador no aplica.
+
+El publicador recibe el contexto de LangGraph mediante un JSON con la clave `architect`. Antes de ejecutar el publicador, confirma la revisión independiente, valida los perfiles y publica la referencia de la rama. El comando comprueba el SHA remoto, vincula el PR con el issue abierto y verifica la asignación y la solicitud de revisión. Al reintentar, recupera el PR de la misma rama.

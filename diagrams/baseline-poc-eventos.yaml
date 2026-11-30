@@ -1,0 +1,72 @@
+Diagram:
+  DefinitionFiles:
+    - Type: URL
+      Url: https://raw.githubusercontent.com/awslabs/diagram-as-code/v0.24/definitions/definition-for-aws-icons-light.yaml
+  Resources:
+    Canvas:
+      Type: AWS::Diagram::Canvas
+      Children: [Region]
+    Region:
+      Type: AWS::Diagram::Cloud
+      Preset: AWSCloudNoLogo
+      Direction: vertical
+      Children: [Pipeline, Dependencies]
+    Pipeline:
+      Type: AWS::Diagram::HorizontalStack
+      Children: [Bucket, Queue, Worker, Table]
+    Bucket:
+      Type: AWS::S3::Bucket
+      Title: S3
+    Queue:
+      Type: AWS::SQS::Queue
+      Title: SQS Standard
+    Worker:
+      Type: AWS::Lambda::Function
+      Title: Lambda
+    Table:
+      Type: AWS::DynamoDB::Table
+      Title: DynamoDB
+    Dependencies:
+      Type: AWS::Diagram::HorizontalStack
+      Children: [Key, Dlq, Role, Logs]
+    Key:
+      Type: AWS::KMS
+      Title: Clave KMS
+    Dlq:
+      Type: AWS::SQS::Queue
+      Title: SQS DLQ
+    Role:
+      Type: AWS::IAM::Role
+      Title: Rol de ejecución
+    Logs:
+      Type: AWS::CloudWatch
+      Title: CloudWatch Logs
+  Links:
+    - Source: Bucket
+      SourcePosition: E
+      Target: Queue
+      TargetPosition: W
+    - Source: Queue
+      SourcePosition: E
+      Target: Worker
+      TargetPosition: W
+    - Source: Worker
+      SourcePosition: E
+      Target: Table
+      TargetPosition: W
+    - Source: Queue
+      SourcePosition: S
+      Target: Dlq
+      TargetPosition: N
+    - Source: Worker
+      SourcePosition: S
+      Target: Logs
+      TargetPosition: N
+    - Source: Worker
+      SourcePosition: SW
+      Target: Role
+      TargetPosition: N
+    - Source: Bucket
+      SourcePosition: S
+      Target: Key
+      TargetPosition: N

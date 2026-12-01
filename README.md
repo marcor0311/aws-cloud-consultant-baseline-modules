@@ -38,6 +38,14 @@ Todas usan KMS, IAM y CloudWatch Logs como base común.
 
 Incluye ejemplos y pruebas automatizadas. La CI valida solo los módulos afectados por cada cambio (Terraform, seguridad y AWS Emulator); en `main` las ejecuciones se encolan y no se cancelan. La aprobación para producción está pendiente.
 
+Las pruebas del agente requieren Python 3.12 (fijado en `.python-version`; con 3.9 no se instala `boto3`):
+
+```bash
+python3.12 -m venv .venv
+.venv/bin/python -m pip install -r scripts/requirements-baseline.txt
+.venv/bin/python -m unittest discover -s tests
+```
+
 - [Agente de Codex y catálogo para el arquitecto](docs/agente/README.md)
 - [Guía de uso y validación](docs/uso.md)
 - [Instrucciones para el agente](AGENTS.md)
